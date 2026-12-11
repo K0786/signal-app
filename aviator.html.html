@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aviator — AI Signal</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Inter, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background: #0b0c10;
+      color: #ffffff;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 14px 24px;
+      background: radial-gradient(circle at 50% 0%, #1d1118 0%, #0b0c10 65%);
+    }
+
+    .app-wrap {
+      width: 100%;
+      max-width: 400px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Top Header */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px;
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .back-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: #1a1c24;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      color: #ffffff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+    .back-btn:active {
+      transform: scale(0.93);
+      background: #252834;
+    }
+    .back-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: #ffffff;
+      stroke-width: 2.4;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .aviator-wordmark {
+      font-size: 26px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: -0.6px;
+      color: #e50539;
+      line-height: 1;
+      text-shadow: 0 0 16px rgba(229, 5, 57, 0.35);
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #161820;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #e2e8f0;
+      letter-spacing: 0.4px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+      animation: blink 1.4s infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* Main Spribe Flight Stage */
+    .flight-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1.18 / 1;
+      background: #0d0e13;
+      border: 1.5px solid #242733;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65), inset 0 0 30px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Rotating Spribe Sunburst Rays */
+    .sunburst {
+      position: absolute;
+      width: 220%;
+      height: 220%;
+      left: -60%;
+      top: -60%;
+      background: repeating-conic-gradient(
+        from 0deg,
+        rgba(229, 5, 57, 0.055) 0deg 10deg,
+        transparent 10deg 20deg
+      );
+      animation: rotateRays 42s linear infinite;
+      pointer-events: none;
+      z-index: 0;
+    }
+    @keyframes rotateRays {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Ambient Glow */
+    .stage-glow {
+      position: absolute;
+      width: 230px;
+      height: 230px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(229, 5, 57, 0.2) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 1;
+      transition: background 0.35s ease;
+    }
+    .flight-stage.purple-zone .stage-glow {
+      background: radial-gradient(circle, rgba(168, 85, 247, 0.24) 0%, transparent 70%);
+    }
+    .flight-stage.pink-zone .stage-glow {
+      background: radial-gradient(circle, rgba(244, 63, 94, 0.32) 0%, transparent 70%);
+    }
+
+    #flight-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Center Multiplier HUD */
+    .hud-center {
+      position: relative;
+      z-index: 4;
+      text-align: center;
+      pointer-events: none;
+      padding: 0 16px;
+    }
+
+    .hud-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: #94a3b8;
+      background: rgba(15, 17, 24, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .hud-tag.active {
+      color: #4ade80;
+      border-color: rgba(74, 222, 128, 0.38);
+    }
+    .hud-tag.scanning {
+      color: #facc15;
+      border-color: rgba(250, 204, 21, 0.38);
+    }
+
+    .mult-value {
+      font-size: 62px;
+      font-weight: 900;
+      letter-spacing: -1.5px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      text-shadow: 0 4px 22px rgba(0, 0, 0, 0.85);
+      transition: color 0.25s ease;
+    }
+    .mult-value.blue { color: #ffffff; }
+    .mult-value.purple { color: #e9d5ff; text-shadow: 0 0 24px rgba(168, 85, 247, 0.55); }
+    .mult-value.pink { color: #fecdd3; text-shadow: 0 0 26px rgba(244, 63, 94, 0.65); }
+
+    .action-hint {
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #cbd5e1;
+      min-height: 20px;
+    }
+    .action-hint strong {
+      color: #4ade80;
+    }
+
+    /* Plane SVG */
+    .plane-el {
+      position: absolute;
+      width: 68px;
+      height: 38px;
+      z-index: 3;
+      pointer-events: none;
+      left: 22px;
+      bottom: 22px;
+      transform-origin: center center;
+      filter: drop-shadow(0 0 12px rgba(229, 5, 57, 0.65));
+    }
+
+    /* Control Card */
+    .control-card {
+      background: #14161e;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .cooldown-wrap {
+      width: 100%;
+      height: 5px;
+      background: #232633;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .cooldown-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #e50539, #fb7185);
+      border-radius: 999px;
+      transition: width 0.25s linear;
+    }
+
+    .signal-btn {
+      width: 100%;
+      height: 54px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #ef1947 0%, #c80430 100%);
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(229, 5, 57, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.14s ease, background 0.2s ease;
+    }
+    .signal-btn:active {
+      transform: scale(0.97);
+    }
+    .signal-btn:disabled {
+      background: #262936;
+      color: #94a3b8;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .round-tip {
+      text-align: center;
+      font-size: 12px;
+      color: #8b93a7;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <!-- Top Header -->
+    <div class="top-bar">
+      <div class="brand-left">
+        <a href="index.html" class="back-btn" aria-label="Back to Games">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        </a>
+        <div class="aviator-wordmark">Aviator</div>
+      </div>
+      <div class="status-pill">
+        <span class="live-dot"></span>
+        <span>SPRIBE LIVE</span>
+      </div>
+    </div>
+
+    <!-- Flight Stage -->
+    <div id="flight-stage" class="flight-stage">
+      <div class="sunburst"></div>
+      <div class="stage-glow"></div>
+      <canvas id="flight-canvas"></canvas>
+
+      <!-- Custom Spribe Red Plane SVG -->
+      <svg id="plane-el" class="plane-el" viewBox="0 0 90 50" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 26 L22 14 L29 14 L23 26 Z" fill="#b9042c"/>
+        <path d="M14 29 Q40 20 74 23 Q82 24 83 28 Q82 32 72 33 L18 33 Z" fill="#e50539"/>
+        <path d="M44 22 Q55 18 63 23 L48 25 Z" fill="#ffe4e6" opacity="0.85"/>
+        <path d="M36 28 L56 36 L44 37 L29 30 Z" fill="#9f0325"/>
+        <path d="M58 26 L66 26 L64 30 L56 30 Z" fill="#ffffff" opacity="0.9"/>
+        <ellipse cx="85" cy="27.5" rx="2.2" ry="12" fill="#fda4af" opacity="0.85"/>
+        <circle cx="84" cy="27.5" r="2.2" fill="#ffffff"/>
+      </svg>
+
+      <!-- Center HUD -->
+      <div class="hud-center">
+        <div id="hud-tag" class="hud-tag">READY FOR NEXT ROUND</div>
+        <div id="mult-value" class="mult-value blue">1.00x</div>
+        <div id="action-hint" class="action-hint">Tap GET SIGNAL before round starts</div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="control-card">
+      <div class="cooldown-wrap">
+        <div id="cooldown-fill" class="cooldown-fill"></div>
+      </div>
+      <button id="signal-btn" class="signal-btn" onclick="startSignal()">GET SIGNAL</button>
+      <div class="round-tip">
+        Click right when 1win shows <strong>"Waiting for next round"</strong> for best timing.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    function haptic(type = "light") {
+      try {
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(type);
+      } catch (e) {}
+    }
+
+    function getZoneClass(val) {
+      if (val >= 10) return "pink";
+      if (val >= 2) return "purple";
+      return "blue";
+    }
+
+    // Canvas Flight Trajectory
+    const canvas = document.getElementById("flight-canvas");
+    const ctx = canvas.getContext("2d");
+    const planeEl = document.getElementById("plane-el");
+    const stageEl = document.getElementById("flight-stage");
+
+    function resizeCanvas() {
+      const rect = stageEl.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+      drawCurve(0);
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    function drawAxes(w, h) {
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 4; i++) {
+        const y = (h / 5) * i;
+        ctx.beginPath();
+        ctx.moveTo(18, y);
+        ctx.lineTo(w - 14, y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      for (let x = 28; x < w - 18; x += 36) {
+        ctx.beginPath();
+        ctx.arc(x, h - 14, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let y = h - 28; y > 18; y -= 30) {
+        ctx.beginPath();
+        ctx.arc(14, y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawCurve(progress) {
+      const w = stageEl.clientWidth;
+      const h = stageEl.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+      drawAxes(w, h);
+
+      const startX = 22;
+      const startY = h - 22;
+      const endX = startX + (w - 86) * progress;
+      const endY = startY - (h - 74) * Math.pow(progress, 1.35);
+
+      if (progress > 0.01) {
+        const ctrlX = startX + (endX - startX) * 0.62;
+        const ctrlY = startY - (startY - endY) * 0.14;
+
+        const grad = ctx.createLinearGradient(0, endY, 0, startY);
+        grad.addColorStop(0, "rgba(229, 5, 57, 0.34)");
+        grad.addColorStop(1, "rgba(229, 5, 57, 0.02)");
+
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+        ctx.lineTo(endX, startY);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+        ctx.strokeStyle = "#e50539";
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.shadowColor = "rgba(229, 5, 57, 0.8)";
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      const tilt = -6 - progress * 16;
+      planeEl.style.left = (endX - 18) + "px";
+      planeEl.style.top = (endY - 22) + "px";
+      planeEl.style.bottom = "auto";
+      planeEl.style.transform = `rotate(${tilt}deg)`;
+    }
+
+    resizeCanvas();
+
+    // Realistic weighted multiplier
+    function generateMultiplier() {
+      const r = Math.random();
+      if (r < 0.58) {
+        return +(1.22 + Math.random() * 0.76).toFixed(2); // 1.22x - 1.98x
+      } else if (r < 0.90) {
+        return +(2.02 + Math.random() * 2.58).toFixed(2); // 2.02x - 4.60x
+      } else {
+        return +(4.80 + Math.random() * 6.70).toFixed(2); // 4.80x - 11.50x
+      }
+    }
+
+    // Proportional flight height (low mult = low curve, high mult = high curve)
+    function getFlightReach(mult) {
+      if (mult < 1.5) return 0.34;
+      if (mult < 2.0) return 0.50;
+      if (mult < 3.5) return 0.68;
+      if (mult < 6.0) return 0.82;
+      return 0.94;
+    }
+
+    let isBusy = false;
+
+    function startSignal() {
+      if (isBusy) return;
+      isBusy = true;
+      haptic("medium");
+
+      const btn = document.getElementById("signal-btn");
+      const tag = document.getElementById("hud-tag");
+      const multEl = document.getElementById("mult-value");
+      const hintEl = document.getElementById("action-hint");
+      const cdFill = document.getElementById("cooldown-fill");
+
+      btn.disabled = true;
+      btn.textContent = "SYNCING ROUND...";
+      tag.textContent = "ANALYZING NEXT ROUND";
+      tag.className = "hud-tag scanning";
+      stageEl.classList.remove("purple-zone", "pink-zone");
+      multEl.className = "mult-value blue";
+      multEl.textContent = "1.00x";
+      hintEl.textContent = "Reading live Spribe timing...";
+      cdFill.style.width = "100%";
+      drawCurve(0);
+
+      const targetMult = generateMultiplier();
+      const maxReach = getFlightReach(targetMult);
+
+      setTimeout(() => {
+        tag.textContent = "SIGNAL LOCKED";
+        tag.className = "hud-tag active";
+        btn.textContent = "LOCKING TARGET...";
+
+        const animDuration = targetMult < 2 ? 850 : targetMult < 5 ? 1200 : 1500;
+        const startTime = performance.now();
+
+        function animateFlight(now) {
+          const elapsed = now - startTime;
+          const p = Math.min(1, elapsed / animDuration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const currentVal = 1 + (targetMult - 1) * eased;
+
+          multEl.textContent = currentVal.toFixed(2) + "x";
+          const zone = getZoneClass(currentVal);
+          multEl.className = "mult-value " + zone;
+
+          stageEl.classList.toggle("purple-zone", zone === "purple");
+          stageEl.classList.toggle("pink-zone", zone === "pink");
+
+          drawCurve(eased * maxReach);
+
+          if (p < 1) {
+            requestAnimationFrame(animateFlight);
+          } else {
+            haptic("light");
+            multEl.textContent = targetMult.toFixed(2) + "x";
+            hintEl.innerHTML = `Place bet & cashout at <strong>${targetMult.toFixed(2)}x</strong>`;
+
+            const totalCooldown = targetMult >= 5 ? 18 : targetMult >= 2 ? 15 : 13;
+            let remaining = totalCooldown;
+            btn.textContent = `NEXT SIGNAL IN ${remaining}s`;
+
+            const cdTimer = setInterval(() => {
+              remaining--;
+              const pct = Math.max(0, (remaining / totalCooldown) * 100);
+              cdFill.style.width = pct + "%";
+
+              if (remaining <= 0) {
+                clearInterval(cdTimer);
+                cdFill.style.width = "100%";
+                btn.textContent = "GET SIGNAL";
+                btn.disabled = false;
+                tag.textContent = "READY FOR NEXT ROUND";
+                tag.className = "hud-tag";
+                isBusy = false;
+              } else {
+                btn.textContent = `NEXT SIGNAL IN ${remaining}s`;
+              }
+            }, 1000);
+          }
+        }
+
+        requestAnimationFrame(animateFlight);
+      }, 950);
+    }
+  </script>
+</body>
+</html>

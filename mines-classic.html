@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>1win Mines Classic</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Inter, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background-color: #080c16;
+      color: #ffffff;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    body {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 18px 28px;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(22, 36, 66, 0.55) 0%, rgba(8, 12, 22, 0.96) 65%, #060911 100%);
+    }
+
+    /* Subtle floating constellation/particles background */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.65;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 390px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Top Header */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 2px 0;
+    }
+
+    .logo-1win {
+      display: inline-flex;
+      align-items: baseline;
+      font-size: 34px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: -1.8px;
+      line-height: 1;
+    }
+    .logo-1win .one {
+      background: linear-gradient(180deg, #3bb2ff 0%, #0077f5 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      padding-right: 1px;
+    }
+    .logo-1win .win {
+      color: #ffffff;
+    }
+
+    .switch-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 168px;
+      height: 44px;
+      background: linear-gradient(180deg, #1b88ff 0%, #0066eb 100%);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.1px;
+      border-radius: 10px;
+      box-shadow: 0 4px 16px rgba(0, 102, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .switch-btn:active {
+      transform: scale(0.97);
+      opacity: 0.9;
+    }
+
+    /* 5x5 Board Outer Metallic Frame */
+    .board-frame {
+      padding: 3px;
+      border-radius: 26px;
+      background: linear-gradient(180deg, rgba(148, 175, 214, 0.35) 0%, rgba(45, 65, 98, 0.3) 50%, rgba(120, 148, 189, 0.28) 100%);
+      box-shadow:
+        0 0 26px rgba(130, 175, 235, 0.14),
+        0 18px 36px rgba(0, 0, 0, 0.65);
+    }
+
+    .board-inner {
+      background: linear-gradient(180deg, #121a2a 0%, #0b101c 100%);
+      border-radius: 23px;
+      padding: 16px;
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.72);
+    }
+
+    .mines-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    .cell {
+      aspect-ratio: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+    }
+
+    /* Step 1: Glossy Teal Cushion Tile */
+    .tile {
+      width: 100%;
+      height: 100%;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #32a5b6 0%, #238292 52%, #175d6b 100%);
+      border-top: 1.5px solid rgba(165, 243, 252, 0.55);
+      border-left: 1px solid rgba(103, 232, 249, 0.22);
+      border-right: 1px solid rgba(103, 232, 249, 0.18);
+      border-bottom: 3px solid #0e3d47;
+      box-shadow:
+        0 5px 10px rgba(0, 0, 0, 0.5),
+        inset 0 2px 5px rgba(255, 255, 255, 0.22),
+        inset 0 -3px 6px rgba(8, 34, 42, 0.45);
+      transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.24s ease, background 0.2s ease;
+    }
+
+    /* Shrinking dark square state before star appears */
+    .cell.shrinking .tile {
+      transform: scale(0.32);
+      background: #141e30;
+      border-color: rgba(255, 255, 255, 0.08);
+      box-shadow: none;
+      opacity: 0.7;
+    }
+
+    .cell.revealed .tile {
+      transform: scale(0.05);
+      opacity: 0;
+    }
+
+    /* Step 2: 3D Plump Orange-Gold Star */
+    .star-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(0.1);
+      transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease;
+    }
+
+    .cell.revealed .star-wrap {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .star-svg {
+      width: 84%;
+      height: 84%;
+      filter: drop-shadow(0 0 10px rgba(255, 140, 30, 0.55)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55));
+    }
+
+    /* Bottom Control Card */
+    .control-panel {
+      background: #111623;
+      border: 1px solid rgba(255, 255, 255, 0.045);
+      border-radius: 22px;
+      padding: 24px 22px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48);
+    }
+
+    .trap-selector {
+      width: 100%;
+      max-width: 245px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .arrow-btn {
+      background: transparent;
+      border: none;
+      color: #d1d8e5;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border-radius: 10px;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .arrow-btn svg {
+      width: 22px;
+      height: 22px;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .arrow-btn:active {
+      transform: scale(0.88);
+      color: #ffffff;
+    }
+    .arrow-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .trap-display {
+      text-align: center;
+      line-height: 1.2;
+    }
+    .trap-num {
+      font-size: 19px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .trap-label {
+      font-size: 12px;
+      font-weight: 400;
+      color: #9aa4b8;
+      margin-top: 2px;
+    }
+
+    .play-btn {
+      width: 100%;
+      max-width: 228px;
+      height: 46px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #2176ff 0%, #1559d6 100%);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(21, 89, 214, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      transition: transform 0.14s ease, opacity 0.22s ease;
+    }
+    .play-btn:active {
+      transform: scale(0.97);
+    }
+    .play-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 78px;
+      height: 38px;
+      text-decoration: none;
+      background: linear-gradient(180deg, #98211f 0%, #761614 100%);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 500;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(118, 22, 20, 0.42);
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .back-btn:active {
+      transform: scale(0.95);
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+
+  <div class="container">
+    <!-- Top Header -->
+    <div class="top-bar">
+      <div class="logo-1win">
+        <span class="one">1</span><span class="win">win</span>
+      </div>
+      <a href="index.html" class="switch-btn">Switch to All</a>
+    </div>
+
+    <!-- 5x5 Board -->
+    <div class="board-frame">
+      <div class="board-inner">
+        <div id="mines-grid" class="mines-grid"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="control-panel">
+      <div class="trap-selector">
+        <button id="prev-trap" class="arrow-btn" onclick="changeTrap(-1)" aria-label="Decrease traps">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        </button>
+        <div class="trap-display">
+          <div id="trap-num" class="trap-num">1</div>
+          <div class="trap-label">traps</div>
+        </div>
+        <button id="next-trap" class="arrow-btn" onclick="changeTrap(1)" aria-label="Increase traps">
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        </button>
+      </div>
+
+      <button id="play-btn" class="play-btn" onclick="playSignal()">Play</button>
+      <a href="index.html" class="back-btn">Back</a>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    function haptic(type = "light") {
+      try {
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred(type);
+      } catch (e) {}
+    }
+
+    // Subtle geometric constellation background matching the video
+    (function initBg() {
+      const canvas = document.getElementById("bg-canvas");
+      const ctx = canvas.getContext("2d");
+      let w, h;
+      const dots = [];
+
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      for (let i = 0; i < 22; i++) {
+        dots.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 1.6 + 0.6,
+          vx: (Math.random() - 0.5) * 0.18,
+          vy: (Math.random() - 0.5) * 0.18,
+          alpha: Math.random() * 0.5 + 0.25
+        });
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, w, h);
+        for (let i = 0; i < dots.length; i++) {
+          const d = dots[i];
+          d.x += d.vx;
+          d.y += d.vy;
+          if (d.x < 0 || d.x > w) d.vx *= -1;
+          if (d.y < 0 || d.y > h) d.vy *= -1;
+
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(180, 225, 255, ${d.alpha})`;
+          ctx.fill();
+
+          for (let j = i + 1; j < dots.length; j++) {
+            const d2 = dots[j];
+            const dist = Math.hypot(d.x - d2.x, d.y - d2.y);
+            if (dist < 110) {
+              ctx.beginPath();
+              ctx.moveTo(d.x, d.y);
+              ctx.lineTo(d2.x, d2.y);
+              ctx.strokeStyle = `rgba(100, 180, 255, ${(1 - dist / 110) * 0.12})`;
+              ctx.lineWidth = 0.7;
+              ctx.stroke();
+            }
+          }
+        }
+        requestAnimationFrame(draw);
+      }
+      draw();
+    })();
+
+    // Plump 3D rounded orange-gold star SVG
+    const STAR_SVG = `
+      <svg class="star-svg" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="starBody" x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stop-color="#ffd78a"/>
+            <stop offset="45%" stop-color="#ff9933"/>
+            <stop offset="100%" stop-color="#df5a16"/>
+          </linearGradient>
+          <linearGradient id="starRim" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#fff6d6"/>
+            <stop offset="100%" stop-color="#ffaa44"/>
+          </linearGradient>
+        </defs>
+        <path
+          d="M32 5.5
+             C33.8 5.5 35.1 6.7 36.1 8.8
+             L41.8 20.6
+             L54.8 22.5
+             C57.1 22.8 58.3 25.4 56.7 27.1
+             L47.3 36.4
+             L49.5 49.4
+             C49.9 51.7 47.5 53.5 45.4 52.4
+             L33.7 46.2
+             C32.6 45.6 31.4 45.6 30.3 46.2
+             L18.6 52.4
+             C16.5 53.5 14.1 51.7 14.5 49.4
+             L16.7 36.4
+             L7.3 27.1
+             C5.7 25.4 6.9 22.8 9.2 22.5
+             L22.2 20.6
+             L27.9 8.8
+             C28.9 6.7 30.2 5.5 32 5.5 Z"
+          fill="url(#starBody)"
+          stroke="url(#starRim)"
+          stroke-width="2.2"
+          stroke-linejoin="round"
+        />
+      </svg>
+    `;
+
+    // Exact star counts from the video
+    const TRAP_OPTIONS = [
+      { traps: 1, stars: 7 },
+      { traps: 3, stars: 5 },
+      { traps: 5, stars: 4 },
+      { traps: 7, stars: 3 }
+    ];
+
+    let trapIndex = 0;
+    let isPlaying = false;
+    let timers = [];
+
+    function buildGrid() {
+      const grid = document.getElementById("mines-grid");
+      grid.innerHTML = "";
+      for (let i = 0; i < 25; i++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.id = "cell-" + i;
+        cell.innerHTML = `
+          <div class="tile"></div>
+          <div class="star-wrap">${STAR_SVG}</div>
+        `;
+        grid.appendChild(cell);
+      }
+    }
+
+    function updateTrapUI() {
+      document.getElementById("trap-num").textContent = TRAP_OPTIONS[trapIndex].traps;
+    }
+
+    function changeTrap(dir) {
+      if (isPlaying) return;
+      haptic("light");
+      trapIndex = (trapIndex + dir + TRAP_OPTIONS.length) % TRAP_OPTIONS.length;
+      updateTrapUI();
+    }
+
+    function clearTimers() {
+      timers.forEach(t => clearTimeout(t));
+      timers = [];
+    }
+
+    function playSignal() {
+      if (isPlaying) return;
+      isPlaying = true;
+      haptic("medium");
+      clearTimers();
+
+      const playBtn = document.getElementById("play-btn");
+      const prevBtn = document.getElementById("prev-trap");
+      const nextBtn = document.getElementById("next-trap");
+
+      playBtn.disabled = true;
+      prevBtn.disabled = true;
+      nextBtn.disabled = true;
+
+      // Reset board to full teal tiles
+      document.querySelectorAll(".cell").forEach(c => {
+        c.classList.remove("shrinking", "revealed");
+      });
+
+      const starCount = TRAP_OPTIONS[trapIndex].stars;
+      const picks = new Set();
+      while (picks.size < starCount) {
+        picks.add(Math.floor(Math.random() * 25));
+      }
+
+      const arr = Array.from(picks);
+      arr.forEach((idx, i) => {
+        const startDelay = 550 + i * 1150;
+
+        // Step 1: Tile shrinks into small dark square
+        const t1 = setTimeout(() => {
+          const cell = document.getElementById("cell-" + idx);
+          if (cell) cell.classList.add("shrinking");
+        }, startDelay);
+
+        // Step 2: Star pops out in empty slot
+        const t2 = setTimeout(() => {
+          const cell = document.getElementById("cell-" + idx);
+          if (cell) {
+            cell.classList.remove("shrinking");
+            cell.classList.add("revealed");
+            haptic("light");
+          }
+
+          if (i === arr.length - 1) {
+            const tEnd = setTimeout(() => {
+              playBtn.disabled = false;
+              prevBtn.disabled = false;
+              nextBtn.disabled = false;
+              isPlaying = false;
+            }, 450);
+            timers.push(tEnd);
+          }
+        }, startDelay + 260);
+
+        timers.push(t1, t2);
+      });
+    }
+
+    buildGrid();
+    updateTrapUI();
+  </script>
+</body>
+</html>
